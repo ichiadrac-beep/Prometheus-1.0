@@ -44,21 +44,20 @@ class MainActivity : AppCompatActivity() {
         loadButton.setOnClickListener { pickModel() }
         sendButton.setOnClickListener { sendPrompt() }
 
-        // Auto-load built-in model on startup
         lifecycleScope.launch {
             ensureBuiltinModelLoaded()
         }
     }
 
     private suspend fun ensureBuiltinModelLoaded() {
-        status.text = "Status: Preparing built-in model…"
+        status.text = "Status: Loading Qwen2.5-1.5B…"
         try {
             val modelFile = File(getExternalFilesDir("models"), BUILTIN_MODEL_NAME)
             if (!modelFile.exists()) {
                 withContext(Dispatchers.IO) {
-                    assets.open(BUILTIN_MODEL_NAME).use { input ->
+                    assets.open(BUILTIN_MODEL_NAME).use { inputStream ->
                         modelFile.parentFile?.mkdirs()
-                        FileOutputStream(modelFile).use { output -> input.copyTo(output) }
+                        FileOutputStream(modelFile).use { output -> inputStream.copyTo(output) }
                     }
                 }
             }
@@ -70,12 +69,12 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             model = loaded
-            status.text = "Status: Built-in model ready (offline)"
+            status.text = "Status: Ready · Qwen2.5-1.5B (offline)"
             sendButton.isEnabled = true
-            appendChat("System: Built-in model loaded. All inference runs 100% offline.")
+            appendChat("System: Built-in Qwen2.5-1.5B model ready. Fully offline.")
         } catch (e: Exception) {
-            status.text = "Status: Built-in model failed. Use Load Model."
-            appendChat("Note: Built-in model not available. Tap Load Model to select a GGUF file.")
+            status.text = "Status: Built-in model failed"
+            appendChat("Note: Built-in model not available. Use Load Custom Model.")
         }
     }
 
@@ -95,13 +94,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun copyAndLoadModel(uri: Uri) {
-        status.text = "Status: Loading selected model…"
+        status.text = "Status: Loading custom model…"
         lifecycleScope.launch {
             try {
                 val dest = File(getExternalFilesDir("models"), "custom.gguf")
                 dest.parentFile?.mkdirs()
-                contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                contentResolver.openInputStream(uri)?.use { inputStream ->
+                    FileOutputStream(dest).use { output -> inputStream.copyTo(output) }
                 }
                 val loaded = withContext(Dispatchers.IO) {
                     model?.let { Llama.releaseModel(it) }
@@ -111,12 +110,12 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 model = loaded
-                status.text = "Status: Custom model loaded (offline)"
+                status.text = "Status: Custom model ready (offline)"
                 sendButton.isEnabled = true
-                appendChat("System: Custom model ready.")
+                appendChat("System: Custom model loaded.")
             } catch (e: Exception) {
-                status.text = "Status: Failed to load model"
-                Toast.makeText(this@MainActivity, e.message ?: "Unknown error", Toast.LENGTH_LONG).show()
+                status.text = "Status: Load failed"
+                Toast.makeText(this@MainActivity, e.message ?: "Error", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -137,7 +136,7 @@ class MainActivity : AppCompatActivity() {
                     Llama.complete(
                         currentModel,
                         prompt = prompt,
-                        systemPrompt = "You are Prometheus, a helpful offline assistant. Give clear, practical answers. Prefer concise step-by-step guidance for survival, DIY, and home projects.",
+                        systemPrompt = "You are Prometheus, a precise and helpful offline AI assistant. Give clear, practical, step-by-step answers. Prefer concise guidance for survival, DIY, home projects, and general knowledge.",
                         maxTokens = 512
                     )
                 }
@@ -145,7 +144,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 appendChat("Error: ${e.message}")
             } finally {
-                status.text = "Status: Model ready (offline)"
+                status.text = "Status: Ready · offline"
                 sendButton.isEnabled = true
             }
         }

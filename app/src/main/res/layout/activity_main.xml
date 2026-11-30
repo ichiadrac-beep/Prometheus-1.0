@@ -3,63 +3,84 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:background="#0D0D0D"
+    android:padding="16dp">
 
     <TextView
         android:id="@+id/title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Prometheus — Offline AI"
-        android:textSize="20sp"
+        android:text="PROMETHEUS"
+        android:textSize="22sp"
         android:textStyle="bold"
+        android:textColor="#E0E0E0"
+        android:letterSpacing="0.15"
         android:gravity="center"
-        android:paddingBottom="8dp" />
+        android:paddingBottom="4dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Offline Intelligence"
+        android:textSize="12sp"
+        android:textColor="#888888"
+        android:gravity="center"
+        android:paddingBottom="12dp" />
 
     <TextView
         android:id="@+id/status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Status: Starting…"
-        android:textSize="14sp"
-        android:paddingBottom="8dp" />
+        android:textSize="13sp"
+        android:textColor="#A0A0A0"
+        android:paddingBottom="12dp" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="#f5f5f5">
+        android:background="#161616"
+        android:padding="12dp">
 
         <TextView
             android:id="@+id/chatLog"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="8dp"
+            android:textColor="#D0D0D0"
             android:textSize="15sp"
-            android:text="Built-in model loads automatically on first start.\n\nYou can also load a custom GGUF model." />
+            android:lineSpacingExtra="4dp"
+            android:text="Built-in Qwen2.5-1.5B loads automatically.\n\nChat is fully offline." />
     </ScrollView>
 
     <EditText
         android:id="@+id/input"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Ask anything (offline)…"
+        android:hint="Ask anything…"
+        android:textColor="#E0E0E0"
+        android:textColorHint="#666666"
+        android:background="#1E1E1E"
+        android:padding="12dp"
         android:inputType="textMultiLine"
         android:minLines="2"
         android:maxLines="4"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="12dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_marginTop="8dp">
+        android:layout_marginTop="12dp">
 
         <Button
             android:id="@+id/loadModel"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Load Custom Model" />
+            android:text="Load Model"
+            android:textColor="#E0E0E0"
+            android:backgroundTint="#2A2A2A" />
 
         <Button
             android:id="@+id/send"
@@ -67,7 +88,9 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Send"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#3A3A3A"
             android:enabled="false"
-            android:layout_marginStart="8dp" />
+            android:layout_marginStart="12dp" />
     </LinearLayout>
 </LinearLayout>
