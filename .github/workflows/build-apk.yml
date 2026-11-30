@@ -56,14 +56,15 @@ jobs:
       - name: Create Release and upload APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: Prometheus 1.2.0 (Qwen2.5-1.5B + dark UI)
+          tag_name: v1.3.0
+          name: Prometheus 1.3.0 (multi-model picker)
           body: |
-            100% offline on-device AI with built-in Qwen2.5-1.5B model.
+            100% offline on-device AI with built-in Qwen2.5-1.5B.
             
-            Dark modern UI. Model loads automatically on first launch.
+            New: Load Model now shows previously imported models so you can switch between them.
+            Import any GGUF (including Heretic-modified models created on a PC).
             
-            Download, install, and chat immediately — no extra downloads required.
+            Dark UI. Fully offline after install.
           files: app/build/outputs/apk/debug/app-debug.apk
           draft: false
           prerelease: false

@@ -1,6 +1,7 @@
 package com.prometheus.offlineai
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -41,7 +42,7 @@ class MainActivity : AppCompatActivity() {
         loadButton = findViewById(R.id.loadModel)
         sendButton = findViewById(R.id.send)
 
-        loadButton.setOnClickListener { pickModel() }
+        loadButton.setOnClickListener { showModelPicker() }
         sendButton.setOnClickListener { sendPrompt() }
 
         lifecycleScope.launch {
@@ -49,36 +50,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun getModelsDir(): File {
+        val dir = File(getExternalFilesDir(null), "models")
+        dir.mkdirs()
+        return dir
+    }
+
     private suspend fun ensureBuiltinModelLoaded() {
-        status.text = "Status: Loading Qwen2.5-1.5B…"
+        status.text = "Status: Loading built-in model…"
         try {
-            val modelFile = File(getExternalFilesDir("models"), BUILTIN_MODEL_NAME)
+            val modelFile = File(getModelsDir(), BUILTIN_MODEL_NAME)
             if (!modelFile.exists()) {
                 withContext(Dispatchers.IO) {
                     assets.open(BUILTIN_MODEL_NAME).use { inputStream ->
-                        modelFile.parentFile?.mkdirs()
                         FileOutputStream(modelFile).use { output -> inputStream.copyTo(output) }
                     }
                 }
             }
-            val loaded = withContext(Dispatchers.IO) {
-                model?.let { Llama.releaseModel(it) }
-                Llama.loadModel(
-                    modelFile.absolutePath,
-                    LlamaConfig(contextSize = 2048, threads = 4)
-                )
-            }
-            model = loaded
-            status.text = "Status: Ready · Qwen2.5-1.5B (offline)"
-            sendButton.isEnabled = true
-            appendChat("System: Built-in Qwen2.5-1.5B model ready. Fully offline.")
+            loadModelFromFile(modelFile, "Built-in Qwen2.5-1.5B")
         } catch (e: Exception) {
             status.text = "Status: Built-in model failed"
-            appendChat("Note: Built-in model not available. Use Load Custom Model.")
+            appendChat("Note: Built-in model not available. Use Load Model to add one.")
         }
     }
 
-    private fun pickModel() {
+    private fun showModelPicker() {
+        val dir = getModelsDir()
+        val models = dir.listFiles { f -> f.isFile && (f.name.endsWith(".gguf", true) || f.name.endsWith(".bin", true)) }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+
+        val names = models.map { it.name }.toMutableList()
+        names.add("+ Import new model from storage")
+
+        AlertDialog.Builder(this)
+            .setTitle("Select model")
+            .setItems(names.toTypedArray()) { _, which ->
+                if (which == names.size - 1) {
+                    pickNewModel()
+                } else {
+                    val selected = models[which]
+                    lifecycleScope.launch {
+                        loadModelFromFile(selected, selected.nameWithoutExtension)
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pickNewModel() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -89,34 +110,54 @@ class MainActivity : AppCompatActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_MODEL && resultCode == Activity.RESULT_OK) {
-            data?.data?.let { uri -> copyAndLoadModel(uri) }
+            data?.data?.let { uri -> importAndLoad(uri) }
         }
     }
 
-    private fun copyAndLoadModel(uri: Uri) {
-        status.text = "Status: Loading custom model…"
+    private fun importAndLoad(uri: Uri) {
+        status.text = "Status: Importing model…"
         lifecycleScope.launch {
             try {
-                val dest = File(getExternalFilesDir("models"), "custom.gguf")
-                dest.parentFile?.mkdirs()
-                contentResolver.openInputStream(uri)?.use { inputStream ->
-                    FileOutputStream(dest).use { output -> inputStream.copyTo(output) }
+                val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
+                } ?: "imported_${System.currentTimeMillis()}.gguf"
+
+                val safeName = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val dest = File(getModelsDir(), safeName)
+
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { inputStream ->
+                        FileOutputStream(dest).use { output -> inputStream.copyTo(output) }
+                    }
                 }
-                val loaded = withContext(Dispatchers.IO) {
-                    model?.let { Llama.releaseModel(it) }
-                    Llama.loadModel(
-                        dest.absolutePath,
-                        LlamaConfig(contextSize = 2048, threads = 4)
-                    )
-                }
-                model = loaded
-                status.text = "Status: Custom model ready (offline)"
-                sendButton.isEnabled = true
-                appendChat("System: Custom model loaded.")
+
+                loadModelFromFile(dest, dest.nameWithoutExtension)
             } catch (e: Exception) {
-                status.text = "Status: Load failed"
+                status.text = "Status: Import failed"
                 Toast.makeText(this@MainActivity, e.message ?: "Error", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    private suspend fun loadModelFromFile(file: File, displayName: String) {
+        status.text = "Status: Loading $displayName…"
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                model?.let { Llama.releaseModel(it) }
+                Llama.loadModel(
+                    file.absolutePath,
+                    LlamaConfig(contextSize = 2048, threads = 4)
+                )
+            }
+            model = loaded
+            status.text = "Status: Ready · $displayName"
+            sendButton.isEnabled = true
+            appendChat("System: Loaded $displayName. Fully offline.")
+        } catch (e: Exception) {
+            status.text = "Status: Load failed"
+            appendChat("Failed to load $displayName: ${e.message}")
+            Toast.makeText(this, e.message ?: "Load error", Toast.LENGTH_LONG).show()
         }
     }
 
