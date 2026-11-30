@@ -34,8 +34,6 @@ class MainActivity : AppCompatActivity() {
     private data class BundledModel(val assetName: String, val displayName: String)
 
     private val BUNDLED_MODELS = listOf(
-        BundledModel("qwen2.5-1.5b-abliterated.gguf", "Qwen2.5-1.5B abliterated"),
-        BundledModel("lfm3-1.7b-abliterated.gguf", "LFM3-1.7B abliterated"),
         BundledModel("llama-3.2-3b-abliterated.gguf", "Llama 3.2 3B abliterated")
     )
 
@@ -75,7 +73,7 @@ Be concise and useful. Assume the user is an adult seeking real-world informatio
     }
 
     private suspend fun copyBundledModelsIfNeeded() {
-        status.text = "Status: Preparing models…"
+        status.text = "Status: Preparing model…"
         withContext(Dispatchers.IO) {
             BUNDLED_MODELS.forEach { bundled ->
                 val dest = File(getModelsDir(), bundled.assetName)
@@ -97,7 +95,6 @@ Be concise and useful. Assume the user is an adult seeking real-world informatio
         if (defaultFile.exists()) {
             loadModelFromFile(defaultFile, DEFAULT_MODEL.displayName)
         } else {
-            // Fall back to any available model
             val any = getModelsDir().listFiles { f -> f.name.endsWith(".gguf", true) }?.firstOrNull()
             if (any != null) {
                 loadModelFromFile(any, any.nameWithoutExtension)
