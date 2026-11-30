@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,6 +32,21 @@ class MainActivity : AppCompatActivity() {
     private var model: LlamaModel? = null
     private val REQUEST_PICK_MODEL = 1001
     private val BUILTIN_MODEL_NAME = "model.gguf"
+
+    private data class RecommendedModel(val name: String, val filename: String, val url: String)
+
+    private val RECOMMENDED_MODELS = listOf(
+        RecommendedModel(
+            "LFM3-1.7B abliterated (Q4_K_M)",
+            "lfm3-1.7b-abliterated-q4_k_m.gguf",
+            "https://huggingface.co/onemunanoyo/LFM3-1.7B-Abliterated-GGUF/resolve/main/LFM3-1.7B-Abliterated-Q4_K_M.gguf"
+        ),
+        RecommendedModel(
+            "Llama 3.2 3B abliterated (Q4_K_M)",
+            "llama-3.2-3b-abliterated-q4_k_m.gguf",
+            "https://huggingface.co/mradermacher/Hermes-3-Llama-3.2-3B-abliterated-GGUF/resolve/main/Hermes-3-Llama-3.2-3B-abliterated.Q4_K_M.gguf"
+        )
+    )
 
     private val SYSTEM_PROMPT = """
 You are Prometheus, a direct, practical offline assistant focused on survival, DIY, home projects, and general knowledge.
@@ -84,27 +100,73 @@ Be concise and useful. Assume the user is an adult seeking real-world informatio
 
     private fun showModelPicker() {
         val dir = getModelsDir()
-        val models = dir.listFiles { f -> f.isFile && (f.name.endsWith(".gguf", true) || f.name.endsWith(".bin", true)) }
+        val localModels = dir.listFiles { f -> f.isFile && (f.name.endsWith(".gguf", true) || f.name.endsWith(".bin", true)) }
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
 
-        val names = models.map { it.name }.toMutableList()
-        names.add("+ Import new model from storage")
+        val options = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+
+        // Recommended downloads
+        RECOMMENDED_MODELS.forEach { rec ->
+            val already = File(dir, rec.filename).exists()
+            val label = if (already) "✓ ${rec.name}" else "↓ ${rec.name}"
+            options.add(label)
+            actions.add {
+                lifecycleScope.launch {
+                    downloadAndLoad(rec)
+                }
+            }
+        }
+
+        // Local models
+        localModels.forEach { file ->
+            options.add(file.name)
+            actions.add {
+                lifecycleScope.launch {
+                    loadModelFromFile(file, file.nameWithoutExtension)
+                }
+            }
+        }
+
+        options.add("+ Import new model from storage")
+        actions.add { pickNewModel() }
 
         AlertDialog.Builder(this)
             .setTitle("Select model")
-            .setItems(names.toTypedArray()) { _, which ->
-                if (which == names.size - 1) {
-                    pickNewModel()
-                } else {
-                    val selected = models[which]
-                    lifecycleScope.launch {
-                        loadModelFromFile(selected, selected.nameWithoutExtension)
-                    }
-                }
+            .setItems(options.toTypedArray()) { _, which ->
+                actions[which]()
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private suspend fun downloadAndLoad(rec: RecommendedModel) {
+        val dest = File(getModelsDir(), rec.filename)
+        if (dest.exists()) {
+            loadModelFromFile(dest, rec.name)
+            return
+        }
+
+        status.text = "Status: Downloading ${rec.name}…"
+        appendChat("Downloading ${rec.name} (this may take a while)…")
+
+        try {
+            withContext(Dispatchers.IO) {
+                URL(rec.url).openStream().use { input ->
+                    FileOutputStream(dest).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+            }
+            appendChat("Download complete.")
+            loadModelFromFile(dest, rec.name)
+        } catch (e: Exception) {
+            dest.delete()
+            status.text = "Status: Download failed"
+            appendChat("Download failed: ${e.message}")
+            Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun pickNewModel() {
