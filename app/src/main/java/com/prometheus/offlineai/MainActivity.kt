@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,22 +30,16 @@ class MainActivity : AppCompatActivity() {
 
     private var model: LlamaModel? = null
     private val REQUEST_PICK_MODEL = 1001
-    private val BUILTIN_MODEL_NAME = "model.gguf"
 
-    private data class RecommendedModel(val name: String, val filename: String, val url: String)
+    private data class BundledModel(val assetName: String, val displayName: String)
 
-    private val RECOMMENDED_MODELS = listOf(
-        RecommendedModel(
-            "LFM3-1.7B abliterated (Q4_K_M)",
-            "lfm3-1.7b-abliterated-q4_k_m.gguf",
-            "https://huggingface.co/onemunanoyo/LFM3-1.7B-Abliterated-GGUF/resolve/main/LFM3-1.7B-Abliterated-Q4_K_M.gguf"
-        ),
-        RecommendedModel(
-            "Llama 3.2 3B abliterated (Q4_K_M)",
-            "llama-3.2-3b-abliterated-q4_k_m.gguf",
-            "https://huggingface.co/mradermacher/Hermes-3-Llama-3.2-3B-abliterated-GGUF/resolve/main/Hermes-3-Llama-3.2-3B-abliterated.Q4_K_M.gguf"
-        )
+    private val BUNDLED_MODELS = listOf(
+        BundledModel("qwen2.5-1.5b-abliterated.gguf", "Qwen2.5-1.5B abliterated"),
+        BundledModel("lfm3-1.7b-abliterated.gguf", "LFM3-1.7B abliterated"),
+        BundledModel("llama-3.2-3b-abliterated.gguf", "Llama 3.2 3B abliterated")
     )
+
+    private val DEFAULT_MODEL = BUNDLED_MODELS[0]
 
     private val SYSTEM_PROMPT = """
 You are Prometheus, a direct, practical offline assistant focused on survival, DIY, home projects, and general knowledge.
@@ -70,7 +63,8 @@ Be concise and useful. Assume the user is an adult seeking real-world informatio
         sendButton.setOnClickListener { sendPrompt() }
 
         lifecycleScope.launch {
-            ensureBuiltinModelLoaded()
+            copyBundledModelsIfNeeded()
+            loadDefaultModel()
         }
     }
 
@@ -80,93 +74,73 @@ Be concise and useful. Assume the user is an adult seeking real-world informatio
         return dir
     }
 
-    private suspend fun ensureBuiltinModelLoaded() {
-        status.text = "Status: Loading built-in model…"
-        try {
-            val modelFile = File(getModelsDir(), BUILTIN_MODEL_NAME)
-            if (!modelFile.exists()) {
-                withContext(Dispatchers.IO) {
-                    assets.open(BUILTIN_MODEL_NAME).use { inputStream ->
-                        FileOutputStream(modelFile).use { output -> inputStream.copyTo(output) }
+    private suspend fun copyBundledModelsIfNeeded() {
+        status.text = "Status: Preparing models…"
+        withContext(Dispatchers.IO) {
+            BUNDLED_MODELS.forEach { bundled ->
+                val dest = File(getModelsDir(), bundled.assetName)
+                if (!dest.exists()) {
+                    try {
+                        assets.open(bundled.assetName).use { input ->
+                            FileOutputStream(dest).use { output -> input.copyTo(output) }
+                        }
+                    } catch (e: Exception) {
+                        // Model not in assets for this build – skip
                     }
                 }
             }
-            loadModelFromFile(modelFile, "Qwen2.5-1.5B (abliterated)")
-        } catch (e: Exception) {
-            status.text = "Status: Built-in model failed"
-            appendChat("Note: Built-in model not available. Use Load Model to add one.")
+        }
+    }
+
+    private suspend fun loadDefaultModel() {
+        val defaultFile = File(getModelsDir(), DEFAULT_MODEL.assetName)
+        if (defaultFile.exists()) {
+            loadModelFromFile(defaultFile, DEFAULT_MODEL.displayName)
+        } else {
+            // Fall back to any available model
+            val any = getModelsDir().listFiles { f -> f.name.endsWith(".gguf", true) }?.firstOrNull()
+            if (any != null) {
+                loadModelFromFile(any, any.nameWithoutExtension)
+            } else {
+                status.text = "Status: No models available"
+                appendChat("No models found. Use Load Model to import a GGUF.")
+            }
         }
     }
 
     private fun showModelPicker() {
         val dir = getModelsDir()
-        val localModels = dir.listFiles { f -> f.isFile && (f.name.endsWith(".gguf", true) || f.name.endsWith(".bin", true)) }
-            ?.sortedByDescending { it.lastModified() }
+        val localModels = dir.listFiles { f -> f.isFile && f.name.endsWith(".gguf", true) }
+            ?.sortedBy { it.name }
             ?: emptyList()
 
-        val options = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
-
-        // Recommended downloads
-        RECOMMENDED_MODELS.forEach { rec ->
-            val already = File(dir, rec.filename).exists()
-            val label = if (already) "✓ ${rec.name}" else "↓ ${rec.name}"
-            options.add(label)
-            actions.add {
-                lifecycleScope.launch {
-                    downloadAndLoad(rec)
-                }
-            }
-        }
-
-        // Local models
-        localModels.forEach { file ->
-            options.add(file.name)
-            actions.add {
-                lifecycleScope.launch {
-                    loadModelFromFile(file, file.nameWithoutExtension)
-                }
-            }
-        }
-
-        options.add("+ Import new model from storage")
-        actions.add { pickNewModel() }
-
-        AlertDialog.Builder(this)
-            .setTitle("Select model")
-            .setItems(options.toTypedArray()) { _, which ->
-                actions[which]()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private suspend fun downloadAndLoad(rec: RecommendedModel) {
-        val dest = File(getModelsDir(), rec.filename)
-        if (dest.exists()) {
-            loadModelFromFile(dest, rec.name)
+        if (localModels.isEmpty()) {
+            Toast.makeText(this, "No models available", Toast.LENGTH_SHORT).show()
             return
         }
 
-        status.text = "Status: Downloading ${rec.name}…"
-        appendChat("Downloading ${rec.name} (this may take a while)…")
+        val names = localModels.map { file ->
+            BUNDLED_MODELS.find { it.assetName == file.name }?.displayName ?: file.name
+        }.toMutableList()
 
-        try {
-            withContext(Dispatchers.IO) {
-                URL(rec.url).openStream().use { input ->
-                    FileOutputStream(dest).use { output ->
-                        input.copyTo(output)
+        names.add("+ Import new model from storage")
+
+        AlertDialog.Builder(this)
+            .setTitle("Select model (fully offline)")
+            .setItems(names.toTypedArray()) { _, which ->
+                if (which == names.size - 1) {
+                    pickNewModel()
+                } else {
+                    val selected = localModels[which]
+                    val display = BUNDLED_MODELS.find { it.assetName == selected.name }?.displayName
+                        ?: selected.nameWithoutExtension
+                    lifecycleScope.launch {
+                        loadModelFromFile(selected, display)
                     }
                 }
             }
-            appendChat("Download complete.")
-            loadModelFromFile(dest, rec.name)
-        } catch (e: Exception) {
-            dest.delete()
-            status.text = "Status: Download failed"
-            appendChat("Download failed: ${e.message}")
-            Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
-        }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun pickNewModel() {
