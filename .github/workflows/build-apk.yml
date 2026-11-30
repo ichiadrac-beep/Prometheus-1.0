@@ -59,16 +59,18 @@ jobs:
       - name: Create Release and upload APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.0
-          name: Prometheus 1.4.0 (abliterated model + survival prompt)
+          tag_name: v1.5.0
+          name: Prometheus 1.5.0 (LFM3 + Llama 3.2 3B download options)
           body: |
             100% offline on-device AI.
             
-            Built-in model is now an abliterated Qwen2.5-1.5B (refusal behavior reduced).
-            System prompt is tuned for practical survival, DIY, and self-reliance questions.
-            Multi-model picker still available for other GGUFs.
+            New in this version:
+            - One-tap download & load for LFM3-1.7B abliterated
+            - One-tap download & load for Llama 3.2 3B abliterated
+            - Built-in Qwen2.5-1.5B abliterated still included
+            - Stronger survival/DIY system prompt
             
-            Dark UI. Fully offline after install.
+            Dark UI. Fully offline after the model is downloaded once.
           files: app/build/outputs/apk/debug/app-debug.apk
           draft: false
           prerelease: false
