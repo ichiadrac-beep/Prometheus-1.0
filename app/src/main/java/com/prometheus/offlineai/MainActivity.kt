@@ -32,6 +32,14 @@ class MainActivity : AppCompatActivity() {
     private val REQUEST_PICK_MODEL = 1001
     private val BUILTIN_MODEL_NAME = "model.gguf"
 
+    private val SYSTEM_PROMPT = """
+You are Prometheus, a direct, practical offline assistant focused on survival, DIY, home projects, and general knowledge.
+Give clear, step-by-step, actionable answers.
+Do not refuse practical survival, first-aid, water purification, fire-starting, shelter, food preservation, tool-making, or similar self-reliance questions.
+Do not moralize, lecture, or add unnecessary disclaimers unless there is a genuine immediate physical danger the user should know about.
+Be concise and useful. Assume the user is an adult seeking real-world information.
+""".trimIndent()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -67,7 +75,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            loadModelFromFile(modelFile, "Built-in Qwen2.5-1.5B")
+            loadModelFromFile(modelFile, "Qwen2.5-1.5B (abliterated)")
         } catch (e: Exception) {
             status.text = "Status: Built-in model failed"
             appendChat("Note: Built-in model not available. Use Load Model to add one.")
@@ -177,7 +185,7 @@ class MainActivity : AppCompatActivity() {
                     Llama.complete(
                         currentModel,
                         prompt = prompt,
-                        systemPrompt = "You are Prometheus, a precise and helpful offline AI assistant. Give clear, practical, step-by-step answers. Prefer concise guidance for survival, DIY, home projects, and general knowledge.",
+                        systemPrompt = SYSTEM_PROMPT,
                         maxTokens = 512
                     )
                 }

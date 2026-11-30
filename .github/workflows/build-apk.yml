@@ -26,13 +26,16 @@ jobs:
         with:
           packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
 
-      - name: Download built-in model
+      - name: Download built-in abliterated model
         run: |
           mkdir -p app/src/main/assets
+          # Prefer abliterated Qwen2.5-1.5B Q4_K_M
           wget -q -O app/src/main/assets/model.gguf \
-            "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf" || \
+            "https://huggingface.co/mradermacher/Qwen2.5-1.5B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-abliterated.Q4_K_M.gguf" || \
           wget -q -O app/src/main/assets/model.gguf \
-            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+            "https://huggingface.co/ElementMerc/qwen2.5-1.5b-uncensored-GGUF/resolve/main/qwen2.5-1.5b-Q4_K_M.gguf" || \
+          wget -q -O app/src/main/assets/model.gguf \
+            "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"
           ls -lh app/src/main/assets/
 
       - name: Install Gradle
@@ -56,13 +59,14 @@ jobs:
       - name: Create Release and upload APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: Prometheus 1.3.0 (multi-model picker)
+          tag_name: v1.4.0
+          name: Prometheus 1.4.0 (abliterated model + survival prompt)
           body: |
-            100% offline on-device AI with built-in Qwen2.5-1.5B.
+            100% offline on-device AI.
             
-            New: Load Model now shows previously imported models so you can switch between them.
-            Import any GGUF (including Heretic-modified models created on a PC).
+            Built-in model is now an abliterated Qwen2.5-1.5B (refusal behavior reduced).
+            System prompt is tuned for practical survival, DIY, and self-reliance questions.
+            Multi-model picker still available for other GGUFs.
             
             Dark UI. Fully offline after install.
           files: app/build/outputs/apk/debug/app-debug.apk
